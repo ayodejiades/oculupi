@@ -1,0 +1,123 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import { Monitor, Mail, CheckCircle2, ShieldAlert } from "lucide-react";
+
+interface MobileInterceptorProps {
+  children: React.ReactNode;
+}
+
+export function MobileInterceptor({ children }: MobileInterceptorProps) {
+  const [isMobile, setIsMobile] = useState<boolean | null>(null);
+  const [emailInput, setEmailInput] = useState("");
+  const [emailSent, setEmailSent] = useState(false);
+
+  useEffect(() => {
+    const checkMobile = () => {
+      const isNarrow = window.innerWidth < 768;
+      // Keep in sync with middleware.ts regex (includes Mobile token)
+      const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(
+        navigator.userAgent
+      );
+      setIsMobile(isNarrow || isMobileUA);
+    };
+
+    checkMobile();
+    window.addEventListener("resize", checkMobile);
+    return () => window.removeEventListener("resize", checkMobile);
+  }, []);
+
+  const handleSendLink = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!emailInput) return;
+    
+    // Open standard mailto link
+    const subject = encodeURIComponent("Oculupi Clinical VOMS Link - Open on Desktop");
+    const body = encodeURIComponent(
+      `Open your clinical concussion VOMS eye-tracking test on your desktop or laptop:\n\n${window.location.href}\n\nClinical grade saccadic measurement requires desktop camera resolution and WebAssembly delegation.`
+    );
+    window.location.href = `mailto:${emailInput}?subject=${subject}&body=${body}`;
+    setEmailSent(true);
+  };
+
+  // SSR initial state: Render nothing to prevent flicker
+  if (isMobile === null) {
+    return <div className="min-h-screen bg-slate-950" />;
+  }
+
+  if (isMobile) {
+    return (
+      <div className="min-h-screen bg-[#1a1f26] flex flex-col items-center justify-center p-6 text-center text-[#e2e8f0]">
+        <div className="max-w-md w-full bg-[#2d3748] border border-slate-600 rounded-2xl p-8 shadow-2xl space-y-6">
+          <div className="w-16 h-16 bg-amber-500/10 border border-amber-500/30 rounded-2xl flex items-center justify-center mx-auto text-[#ecc94b]">
+            <Monitor className="w-8 h-8" />
+          </div>
+
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-mono bg-amber-500/10 text-[#ecc94b] border border-amber-500/20">
+              <ShieldAlert className="w-3.5 h-3.5" />
+              DESKTOP HARDWARE REQUIRED
+            </div>
+            <h2 className="text-xl font-bold tracking-tight text-[#e2e8f0]">
+              Desktop Hardware Required
+            </h2>
+            <p className="text-sm text-[#a0aec0] leading-relaxed">
+              For clinical accuracy, the VOMS saccadic test requires a desktop or laptop camera. Mobile screens do not provide the angular visual field required for calibrated saccadic tracking.
+            </p>
+          </div>
+
+          <div className="p-4 bg-[#1a1f26] border border-slate-600 rounded-xl space-y-3 text-left text-xs font-mono text-[#a0aec0]">
+            <div className="flex items-center justify-between text-[#e2e8f0]">
+              <span>Required Resolution:</span>
+              <span className="text-[#48bb78]">1080p / 720p 60fps</span>
+            </div>
+            <div className="flex items-center justify-between text-[#e2e8f0]">
+              <span>Angular Span:</span>
+              <span className="text-[#48bb78]">Horizontal ≥ 30°</span>
+            </div>
+            <div className="flex items-center justify-between text-[#e2e8f0]">
+              <span>WASM GPU Delegation:</span>
+              <span className="text-[#48bb78]">Desktop WebGL2</span>
+            </div>
+          </div>
+
+          <form onSubmit={handleSendLink} className="space-y-3">
+            <label className="block text-xs font-medium text-[#a0aec0] text-left">
+              Send test link to your email to open on desktop:
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="email"
+                required
+                placeholder="name@example.com"
+                value={emailInput}
+                onChange={(e) => setEmailInput(e.target.value)}
+                className="flex-1 bg-[#1a1f26] border border-slate-600 rounded-xl px-3 py-2 text-sm text-[#e2e8f0] focus:outline-none focus:border-[#ecc94b]"
+              />
+              <button
+                type="submit"
+                className="bg-[#ecc94b] hover:bg-[#d69e2e] text-[#1a1f26] px-4 py-2 rounded-xl font-bold text-xs font-mono transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+              >
+                <Mail className="w-4 h-4" />
+                Send
+              </button>
+            </div>
+          </form>
+
+          {emailSent && (
+            <div className="flex items-center justify-center gap-2 text-xs text-[#48bb78] font-mono">
+              <CheckCircle2 className="w-4 h-4" />
+              Opening email client with direct test link!
+            </div>
+          )}
+
+          <div className="pt-2 text-[11px] text-slate-400 font-mono">
+            OCULUPI CLINICAL • ZERO PII CLIENT-SIDE EDGE ML
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return <>{children}</>;
+}

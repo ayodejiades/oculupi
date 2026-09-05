@@ -58,7 +58,7 @@ export default function PatientExportPage() {
     <div className="flex-1 bg-[#1a1f26] text-[#e2e8f0] py-8 px-4 sm:px-6 lg:px-8 print:bg-white print:text-black print:p-0">
       <div className="max-w-4xl mx-auto space-y-6">
         {/* Navigation & Action Bar (Hidden in Print) */}
-        <div className="flex items-center justify-between border-b border-[#2d3748] pb-4 print:hidden">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-[#2d3748] pb-4 print:hidden">
           <div className="flex items-center gap-2 text-xs font-mono text-[#a0aec0]">
             <Link href="/patient/results" className="hover:text-white flex items-center gap-1 transition-colors">
               <ArrowLeft className="w-3.5 h-3.5" />
@@ -70,7 +70,7 @@ export default function PatientExportPage() {
 
           <button
             onClick={handlePrint}
-            className="px-4 py-2 rounded-xl bg-[#ecc94b] hover:bg-[#d69e2e] text-[#1a1f26] font-bold text-xs transition-colors flex items-center gap-2 shadow-sm font-mono cursor-pointer"
+            className="w-full sm:w-auto justify-center px-4 py-2 rounded-xl bg-[#ecc94b] hover:bg-[#d69e2e] text-[#1a1f26] font-bold text-xs transition-colors flex items-center gap-2 shadow-sm font-mono cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>Print / Save as PDF</span>
@@ -84,15 +84,15 @@ export default function PatientExportPage() {
         )}
 
         {/* Official Medical Document Card */}
-        <div className="bg-[#2d3748] border border-slate-600 rounded-2xl p-6 sm:p-9 space-y-7 print:bg-white print:border-none print:p-6 print:text-black shadow-2xl shadow-black/30">
+        <div className="bg-[#2d3748] border border-slate-600 rounded-2xl p-4 sm:p-7 md:p-9 space-y-6 sm:space-y-7 print:bg-white print:border-none print:p-6 print:text-black shadow-2xl shadow-black/30">
           {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-600 print:border-gray-300 pb-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-600 print:border-gray-300 pb-5 sm:pb-6">
             <div className="space-y-1.5">
               <div className="flex items-center gap-2.5">
                 <Link href="/" className="hover:opacity-90 transition-opacity">
                   <MedicalLogo size="sm" />
                 </Link>
-                <h1 className="text-lg sm:text-xl font-bold tracking-tight text-[#e2e8f0] print:text-black">
+                <h1 className="text-base sm:text-xl font-bold tracking-tight text-[#e2e8f0] print:text-black">
                   Clinical Recovery Summary Report
                 </h1>
               </div>
@@ -101,7 +101,7 @@ export default function PatientExportPage() {
               </p>
             </div>
 
-            <div className="flex sm:flex-col items-start sm:items-end justify-between sm:justify-center gap-1 text-xs font-mono text-[#a0aec0] print:text-gray-600">
+            <div className="flex flex-col items-start sm:items-end justify-between sm:justify-center gap-1 text-xs font-mono text-[#a0aec0] print:text-gray-600">
               <div>
                 <span className="text-slate-400">REPORT REF:</span>{" "}
                 <strong className="text-[#e2e8f0] print:text-black">{sessionRef ? `VOMS-${sessionRef}` : "—"}</strong>
@@ -124,36 +124,36 @@ export default function PatientExportPage() {
           </div>
 
           {/* Anonymous Patient Metadata Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6 py-5 px-6 bg-[#1a1f26] print:bg-gray-100 border border-slate-600/90 print:border-gray-300 rounded-2xl text-xs font-mono shadow-sm">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 py-4 sm:py-5 px-4 sm:px-6 bg-[#1a1f26] print:bg-gray-100 border border-slate-600/90 print:border-gray-300 rounded-2xl text-xs font-mono shadow-sm">
             <div className="space-y-1">
-              <span className="text-[#a0aec0] print:text-gray-600 text-xs font-medium uppercase tracking-wider block">
+              <span className="text-[#a0aec0] print:text-gray-600 text-[10px] sm:text-xs font-medium uppercase tracking-wider block">
                 Patient Identifier
               </span>
-              <strong className="text-[#ecc94b] print:text-black block text-sm sm:text-base font-bold tracking-tight">
+              <strong className="text-[#ecc94b] print:text-black block text-xs sm:text-base font-bold tracking-tight break-all">
                 {patientId}
               </strong>
             </div>
             <div className="space-y-1">
-              <span className="text-[#a0aec0] print:text-gray-600 text-xs font-medium uppercase tracking-wider block">
+              <span className="text-[#a0aec0] print:text-gray-600 text-[10px] sm:text-xs font-medium uppercase tracking-wider block">
                 Session Reference
               </span>
-              <strong className="text-[#e2e8f0] print:text-black block text-sm sm:text-base font-bold tracking-tight">
+              <strong className="text-[#e2e8f0] print:text-black block text-xs sm:text-base font-bold tracking-tight">
                 {sessionRef ? `VOMS-${sessionRef}` : "—"}
               </strong>
             </div>
             <div className="space-y-1">
-              <span className="text-[#a0aec0] print:text-gray-600 text-xs font-medium uppercase tracking-wider block">
+              <span className="text-[#a0aec0] print:text-gray-600 text-[10px] sm:text-xs font-medium uppercase tracking-wider block">
                 Incident Baseline
               </span>
-              <strong className="text-[#e2e8f0] print:text-black block text-sm sm:text-base font-bold tracking-tight">
+              <strong className="text-[#e2e8f0] print:text-black block text-xs sm:text-base font-bold tracking-tight">
                 August 10, 2026
               </strong>
             </div>
             <div className="space-y-1">
-              <span className="text-[#a0aec0] print:text-gray-600 text-xs font-medium uppercase tracking-wider block">
+              <span className="text-[#a0aec0] print:text-gray-600 text-[10px] sm:text-xs font-medium uppercase tracking-wider block">
                 Protocol Track
               </span>
-              <strong className="text-[#e2e8f0] print:text-black block text-sm sm:text-base font-bold tracking-tight">
+              <strong className="text-[#e2e8f0] print:text-black block text-xs sm:text-base font-bold tracking-tight">
                 Ocular-Motor VOMS
               </strong>
             </div>
@@ -217,8 +217,8 @@ export default function PatientExportPage() {
             <h2 className="font-mono font-bold text-[#e2e8f0] print:text-black uppercase text-xs sm:text-sm border-b border-slate-600 print:border-gray-300 pb-2">
               2. Longitudinal Session History
             </h2>
-            <div className="border border-slate-600/90 print:border-gray-300 rounded-xl overflow-hidden">
-              <table className="w-full text-left font-mono text-xs">
+            <div className="border border-slate-600/90 print:border-gray-300 rounded-xl overflow-x-auto">
+              <table className="w-full min-w-[540px] text-left font-mono text-xs">
                 <thead className="bg-[#1a1f26] print:bg-gray-100 border-b border-slate-600/90 print:border-gray-300 text-slate-400 print:text-gray-600">
                   <tr>
                     <th className="p-3">SESSION ID</th>
@@ -258,11 +258,11 @@ export default function PatientExportPage() {
               Share this summary with your treating physician at your next follow-up. This telemetry reflects edge-computed saccadic reaction time and standardized symptom provocation scoring.
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center justify-between text-[11px] font-mono text-slate-400 print:text-gray-500 pt-1 gap-2">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between text-[11px] font-mono text-slate-400 print:text-gray-500 pt-1 gap-2">
               <div>
                 Protocol: <span className="text-[#e2e8f0] print:text-black">UPMC VOMS Saccades (Mucha et al., 2014)</span>
               </div>
-              <div>
+              <div className="break-all">
                 {checksum ? (
                   <>
                     HMAC-SHA256:{" "}

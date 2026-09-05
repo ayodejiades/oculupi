@@ -84,16 +84,16 @@ export default function SignUpPage() {
   };
 
   return (
-    <div className="flex-1 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-[#1a1f26] text-[#e2e8f0]">
-      <div className="max-w-md w-full space-y-6">
+    <div className="flex-1 flex items-center justify-center py-8 sm:py-12 px-4 sm:px-6 lg:px-8 bg-[#1a1f26] text-[#e2e8f0]">
+      <div className="max-w-md w-full space-y-5 sm:space-y-6">
         {/* Medical Header */}
-        <div className="text-center space-y-3">
+        <div className="text-center space-y-2.5 sm:space-y-3">
           <div className="flex justify-center pb-1">
             <Link href="/" className="hover:opacity-90 transition-opacity">
               <MedicalLogo size="lg" />
             </Link>
           </div>
-          <h2 className="text-2xl font-bold tracking-tight text-[#e2e8f0]">
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#e2e8f0]">
             Create Profile
           </h2>
         </div>
@@ -101,7 +101,7 @@ export default function SignUpPage() {
         {/* Profile Creation Card */}
         <form
           onSubmit={handleSignUp}
-          className="bg-[#2d3748] border border-slate-700/80 rounded-2xl p-6 sm:p-8 space-y-5 shadow-2xl shadow-black/40"
+          className="bg-[#2d3748] border border-slate-700/80 rounded-2xl p-5 sm:p-8 space-y-5 shadow-2xl shadow-black/40"
         >
           <div className="space-y-4">
 
@@ -113,13 +113,13 @@ export default function SignUpPage() {
               <button
                 type="button"
                 onClick={() => setIsDropdownOpen((v) => !v)}
-                className={`w-full bg-[#1a1f26] border rounded-xl py-2.5 px-3.5 text-xs text-[#e2e8f0] text-left transition-all flex items-center justify-between cursor-pointer ${
+                className={`w-full bg-[#1a1f26] border rounded-xl py-3 sm:py-2.5 px-3.5 text-xs text-[#e2e8f0] text-left transition-all flex items-center justify-between cursor-pointer ${
                   isDropdownOpen
                     ? "border-[#ecc94b] ring-1 ring-[#ecc94b]/30 shadow-md"
                     : "border-slate-700/80 hover:border-slate-600"
                 }`}
               >
-                <span className="truncate font-sans font-medium text-xs text-[#e2e8f0]">
+                <span className="truncate font-sans font-medium text-xs sm:text-sm text-[#e2e8f0]">
                   {selectedContext.label}
                 </span>
                 <ChevronDown
@@ -131,7 +131,7 @@ export default function SignUpPage() {
 
               {/* Floating Menu Popover */}
               {isDropdownOpen && (
-                <div className="absolute top-full left-0 right-0 mt-1.5 z-40 bg-[#1a1f26] border border-slate-600 rounded-xl p-1.5 shadow-2xl shadow-black/80 space-y-1 max-h-64 overflow-y-auto">
+                <div className="absolute top-full left-0 right-0 mt-1.5 z-40 bg-[#1a1f26] border border-slate-600 rounded-xl p-1.5 shadow-2xl shadow-black/80 space-y-1 max-h-56 overflow-y-auto">
                   {CONTEXT_OPTIONS.map((opt) => {
                     const isSelected = selectedContext.id === opt.id;
                     return (
@@ -178,7 +178,7 @@ export default function SignUpPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="alex@example.com"
-                className="w-full bg-[#1a1f26] border border-slate-700/80 hover:border-slate-600 rounded-xl py-2.5 px-3.5 text-xs text-[#e2e8f0] placeholder:text-slate-500 focus:outline-none focus:border-[#ecc94b] focus:ring-1 focus:ring-[#ecc94b]/30 transition-all font-mono"
+                className="w-full bg-[#1a1f26] border border-slate-700/80 hover:border-slate-600 rounded-xl py-3 sm:py-2.5 px-3.5 text-sm sm:text-xs text-[#e2e8f0] placeholder:text-slate-500 focus:outline-none focus:border-[#ecc94b] focus:ring-1 focus:ring-[#ecc94b]/30 transition-all font-mono"
               />
             </div>
 
@@ -193,7 +193,7 @@ export default function SignUpPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
-                className="w-full bg-[#1a1f26] border border-slate-700/80 hover:border-slate-600 rounded-xl py-2.5 px-3.5 text-xs text-[#e2e8f0] placeholder:text-slate-500 focus:outline-none focus:border-[#ecc94b] focus:ring-1 focus:ring-[#ecc94b]/30 transition-all font-mono"
+                className="w-full bg-[#1a1f26] border border-slate-700/80 hover:border-slate-600 rounded-xl py-3 sm:py-2.5 px-3.5 text-sm sm:text-xs text-[#e2e8f0] placeholder:text-slate-500 focus:outline-none focus:border-[#ecc94b] focus:ring-1 focus:ring-[#ecc94b]/30 transition-all font-mono"
               />
             </div>
           </div>
@@ -224,7 +224,7 @@ export default function SignUpPage() {
           <button
             type="submit"
             disabled={isLoading || !agreedToPrivacy}
-            className="w-full py-3 px-5 rounded-xl bg-[#ecc94b] hover:bg-[#d69e2e] text-[#1a1f26] font-bold text-xs transition-all flex items-center justify-center gap-2.5 shadow-lg shadow-[#ecc94b]/10 disabled:opacity-50 font-mono cursor-pointer group"
+            className="w-full py-3.5 sm:py-3 px-5 rounded-xl bg-[#ecc94b] hover:bg-[#d69e2e] text-[#1a1f26] font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2.5 shadow-lg shadow-[#ecc94b]/10 disabled:opacity-50 font-mono cursor-pointer group"
           >
             <span>{isLoading ? "Preparing Calibration Rig..." : "Launch 60-Second Assessment"}</span>
             <div className="w-5 h-5 rounded-full bg-[#1a1f26] flex items-center justify-center text-[#ecc94b] group-hover:translate-x-0.5 transition-transform">

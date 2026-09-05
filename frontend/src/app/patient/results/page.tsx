@@ -168,7 +168,7 @@ export default function PatientResultsPage() {
         )}
 
         {/* Top Header & Patient Identity */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#2d3748] pb-5">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-[#2d3748] pb-5">
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-xs font-mono text-[#a0aec0]">
               <Link href="/" className="hover:text-white">
@@ -177,8 +177,8 @@ export default function PatientResultsPage() {
               <span>/</span>
               <span className="text-[#ecc94b]">Recovery Passport</span>
             </div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-2xl sm:text-3xl font-bold text-[#e2e8f0] tracking-tight">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-[#e2e8f0] tracking-tight">
                 Patient Recovery Passport
               </h1>
               <span className="px-2.5 py-1 rounded-md bg-[#2d3748] border border-slate-600 text-xs font-mono text-[#ecc94b] font-bold">
@@ -190,10 +190,10 @@ export default function PatientResultsPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="w-full sm:w-auto flex items-center gap-2 sm:gap-2.5">
             <button
               onClick={handleShare}
-              className="px-3.5 py-2 rounded-xl bg-[#2d3748] hover:bg-slate-700 text-[#e2e8f0] text-xs font-mono font-medium transition-colors flex items-center gap-1.5 border border-slate-600 shadow-xs cursor-pointer"
+              className="flex-1 sm:flex-none justify-center px-3.5 py-2 rounded-xl bg-[#2d3748] hover:bg-slate-700 text-[#e2e8f0] text-xs font-mono font-medium transition-colors flex items-center gap-1.5 border border-slate-600 shadow-xs cursor-pointer"
             >
               {copiedLink ? <Check className="w-3.5 h-3.5 text-[#48bb78]" /> : <Share2 className="w-3.5 h-3.5" />}
               <span>{copiedLink ? "Link Copied!" : "Share Link"}</span>
@@ -201,7 +201,7 @@ export default function PatientResultsPage() {
 
             <Link
               href="/patient/export"
-              className="px-4 py-2 rounded-xl bg-[#ecc94b] hover:bg-[#d69e2e] text-[#1a1f26] text-xs font-mono font-bold transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer"
+              className="flex-1 sm:flex-none justify-center px-4 py-2 rounded-xl bg-[#ecc94b] hover:bg-[#d69e2e] text-[#1a1f26] text-xs font-mono font-bold transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Patient PDF</span>
@@ -211,7 +211,7 @@ export default function PatientResultsPage() {
 
         {/* Big Verdict Summary Banner */}
         <div
-          className={`rounded-2xl p-6 sm:p-7 border shadow-sm space-y-4 ${
+          className={`rounded-2xl p-5 sm:p-7 border shadow-sm space-y-4 ${
             isHealthy
               ? "bg-[#2d3748] border-emerald-700/60"
               : isElevated
@@ -219,10 +219,10 @@ export default function PatientResultsPage() {
               : "bg-[#2d3748] border-rose-700/60"
           }`}
         >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start sm:items-center gap-3">
               <div
-                className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
+                className={`w-11 h-11 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center shrink-0 ${
                   isHealthy
                     ? "bg-emerald-950/80 text-[#48bb78] border border-emerald-800"
                     : isElevated
@@ -230,13 +230,13 @@ export default function PatientResultsPage() {
                     : "bg-rose-950/80 text-[#f56565] border border-rose-800"
                 }`}
               >
-                <HeartPulse className="w-6 h-6" />
+                <HeartPulse className="w-5 h-5 sm:w-6 sm:h-6" />
               </div>
               <div>
-                <div className="text-[11px] font-mono uppercase tracking-wider text-[#a0aec0]">
+                <div className="text-[10px] sm:text-[11px] font-mono uppercase tracking-wider text-[#a0aec0]">
                   CURRENT RECOVERY CLEARANCE STATUS
                 </div>
-                <h2 className="text-xl font-bold text-[#e2e8f0]">
+                <h2 className="text-lg sm:text-xl font-bold text-[#e2e8f0]">
                   {isHealthy
                     ? "Healthy Recovery Baseline Reached"
                     : isElevated
@@ -246,10 +246,10 @@ export default function PatientResultsPage() {
               </div>
             </div>
 
-            <div className="text-right font-mono">
+            <div className="text-left sm:text-right font-mono bg-[#1a1f26]/60 sm:bg-transparent p-3 sm:p-0 rounded-xl border border-slate-700/60 sm:border-none">
               <div className="text-[10px] text-[#a0aec0] uppercase">Latest Latency</div>
               <div
-                className={`text-2xl font-bold tabular-nums ${
+                className={`text-xl sm:text-2xl font-bold tabular-nums ${
                   isHealthy ? "text-[#48bb78]" : isElevated ? "text-[#ecc94b]" : "text-[#f56565]"
                 }`}
               >
@@ -308,18 +308,18 @@ export default function PatientResultsPage() {
         </div>
 
         {/* Longitudinal Recovery Trajectory Chart */}
-        <div className="bg-[#2d3748] border border-slate-600 rounded-2xl p-6 space-y-4 shadow-xs">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-600 pb-3">
+        <div className="bg-[#2d3748] border border-slate-600 rounded-2xl p-4 sm:p-6 space-y-4 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-600 pb-3">
             <div>
-              <h3 className="text-sm font-bold text-[#e2e8f0] font-mono uppercase">
+              <h3 className="text-xs sm:text-sm font-bold text-[#e2e8f0] font-mono uppercase">
                 Ocular-Vestibular Recovery Curve (VOMS-468)
               </h3>
-              <p className="text-xs text-[#a0aec0]">
+              <p className="text-[11px] sm:text-xs text-[#a0aec0]">
                 Lower is better. Notice how your latency drops into the green healthy zone (&lt;230ms).
               </p>
             </div>
 
-            <div className="flex items-center gap-4 text-xs font-mono">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-4 text-xs font-mono">
               <span className="flex items-center gap-1.5 text-[#ecc94b]">
                 <span className="w-2.5 h-2.5 bg-[#ecc94b] rounded-xs" /> Your Speed
               </span>
@@ -351,9 +351,9 @@ export default function PatientResultsPage() {
           </table>
 
           {/* Recharts Curve */}
-          <div className="h-64 w-full pt-2" aria-hidden="true">
+          <div className="h-60 sm:h-64 w-full pt-2" aria-hidden="true">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+              <LineChart data={chartData} margin={{ top: 10, right: 15, left: -15, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
                 <XAxis dataKey="date" stroke="#9ca3af" fontSize={11} tickLine={false} />
                 <YAxis stroke="#9ca3af" fontSize={11} domain={[160, 360]} tickLine={false} />
@@ -389,7 +389,7 @@ export default function PatientResultsPage() {
         <ClinicalDisclaimer />
 
         {/* Retake Test CTA */}
-        <div className="p-6 rounded-2xl bg-[#14181f] border border-[#2d3748] flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="p-5 sm:p-6 rounded-2xl bg-[#14181f] border border-[#2d3748] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="text-sm font-bold text-[#e2e8f0]">Ready for today&apos;s check-in?</div>
             <p className="text-xs text-[#a0aec0]">
@@ -399,7 +399,7 @@ export default function PatientResultsPage() {
 
           <Link
             href="/test/prep"
-            className="px-5 py-2.5 rounded-xl bg-[#ecc94b] hover:bg-[#d69e2e] text-[#1a1f26] font-semibold text-xs font-mono transition-colors flex items-center gap-2 shrink-0 shadow-xs"
+            className="w-full sm:w-auto justify-center px-5 py-2.5 rounded-xl bg-[#ecc94b] hover:bg-[#d69e2e] text-[#1a1f26] font-semibold text-xs font-mono transition-colors flex items-center gap-2 shrink-0 shadow-xs cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Retake 60s Test</span>

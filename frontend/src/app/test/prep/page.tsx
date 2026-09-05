@@ -42,10 +42,10 @@ export default function VomsPrepPage() {
   };
 
   return (
-    <div className="flex-1 bg-[#1a1f26] text-[#e2e8f0] py-10 sm:py-14 px-4 sm:px-6 lg:px-8" style={{ filter: `brightness(${displayBrightness}%)` }}>
-      <div className="max-w-5xl lg:max-w-6xl mx-auto space-y-8">
+    <div className="flex-1 bg-[#1a1f26] text-[#e2e8f0] py-6 sm:py-10 px-4 sm:px-6 lg:px-8" style={{ filter: `brightness(${displayBrightness}%)` }}>
+      <div className="max-w-5xl lg:max-w-6xl mx-auto space-y-6 sm:space-y-8">
         {/* Header Breadcrumb */}
-        <div className="border-b border-[#2d3748] pb-5">
+        <div className="border-b border-[#2d3748] pb-4 sm:pb-5">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 text-xs font-mono text-[#a0aec0]">
               <Link href="/" className="hover:text-white transition-colors">
@@ -54,7 +54,7 @@ export default function VomsPrepPage() {
               <span>/</span>
               <span className="text-[#ecc94b] font-semibold">Pre-Test Calibration</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-[#e2e8f0] tracking-tight">
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-[#e2e8f0] tracking-tight">
               Pre-Screening Baseline &amp; Positioning
             </h1>
           </div>
@@ -64,12 +64,12 @@ export default function VomsPrepPage() {
         {headache >= 7 && <ClinicalDisclaimer severityAlert={true} />}
 
         {/* 2-Column Clinical Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
           {/* Left Column: Environmental & Positioning Checklist (7 cols) */}
-          <div className="lg:col-span-7 space-y-6">
+          <div className="lg:col-span-7 space-y-5 sm:space-y-6">
             {/* Checklist */}
-            <div className="bg-[#2d3748] border border-slate-600 rounded-2xl p-6 sm:p-7 space-y-5 shadow-lg shadow-black/20">
-              <div className="flex items-center justify-between border-b border-slate-600 pb-3.5">
+            <div className="bg-[#2d3748] border border-slate-600 rounded-2xl p-4 sm:p-7 space-y-4 sm:space-y-5 shadow-lg shadow-black/20">
+              <div className="flex items-center justify-between border-b border-slate-600 pb-3">
                 <span className="text-xs sm:text-sm font-mono font-bold text-[#e2e8f0] uppercase tracking-wider">
                   1. Clinical Positioning Checklist
                 </span>
@@ -175,8 +175,8 @@ export default function VomsPrepPage() {
 
           {/* Right Column: Standard VOMS Pre-Test Symptom Baseline (5 cols) */}
           <div className="lg:col-span-5 space-y-6">
-            <div className="bg-[#2d3748] border border-slate-600 rounded-2xl p-6 sm:p-7 space-y-6 shadow-lg shadow-black/20">
-              <div className="flex items-center justify-between border-b border-slate-600 pb-3.5">
+            <div className="bg-[#2d3748] border border-slate-600 rounded-2xl p-4 sm:p-7 space-y-5 sm:space-y-6 shadow-lg shadow-black/20">
+              <div className="flex items-center justify-between border-b border-slate-600 pb-3">
                 <span className="text-xs sm:text-sm font-mono font-bold text-[#e2e8f0] uppercase tracking-wider">
                   2. Pre-Test Symptom Baseline
                 </span>
@@ -185,7 +185,7 @@ export default function VomsPrepPage() {
                 </span>
               </div>
 
-              <div className="space-y-5">
+              <div className="space-y-4 sm:space-y-5">
                 {/* Headache */}
                 <div className="space-y-2 bg-[#1a1f26] p-3.5 rounded-xl border border-slate-700/80">
                   <div className="flex justify-between items-center font-mono text-xs sm:text-sm">
@@ -198,7 +198,7 @@ export default function VomsPrepPage() {
                     max="10"
                     value={headache}
                     onChange={(e) => setHeadache(Number(e.target.value))}
-                    className="w-full h-2 bg-[#2d3748] rounded-lg appearance-none cursor-pointer accent-[#ecc94b]"
+                    className="w-full h-3 sm:h-2 bg-[#2d3748] rounded-lg appearance-none cursor-pointer accent-[#ecc94b]"
                   />
                   <div className="flex justify-between text-[10px] font-mono text-slate-500">
                     <span>0 (None)</span>
@@ -219,7 +219,7 @@ export default function VomsPrepPage() {
                     max="10"
                     value={dizziness}
                     onChange={(e) => setDizziness(Number(e.target.value))}
-                    className="w-full h-2 bg-[#2d3748] rounded-lg appearance-none cursor-pointer accent-[#ecc94b]"
+                    className="w-full h-3 sm:h-2 bg-[#2d3748] rounded-lg appearance-none cursor-pointer accent-[#ecc94b]"
                   />
                   <div className="flex justify-between text-[10px] font-mono text-slate-500">
                     <span>0 (None)</span>
@@ -240,7 +240,7 @@ export default function VomsPrepPage() {
                     max="10"
                     value={nausea}
                     onChange={(e) => setNausea(Number(e.target.value))}
-                    className="w-full h-2 bg-[#2d3748] rounded-lg appearance-none cursor-pointer accent-[#ecc94b]"
+                    className="w-full h-3 sm:h-2 bg-[#2d3748] rounded-lg appearance-none cursor-pointer accent-[#ecc94b]"
                   />
                   <div className="flex justify-between text-[10px] font-mono text-slate-500">
                     <span>0 (None)</span>
@@ -261,7 +261,7 @@ export default function VomsPrepPage() {
                     max="10"
                     value={foggy}
                     onChange={(e) => setFoggy(Number(e.target.value))}
-                    className="w-full h-2 bg-[#2d3748] rounded-lg appearance-none cursor-pointer accent-[#ecc94b]"
+                    className="w-full h-3 sm:h-2 bg-[#2d3748] rounded-lg appearance-none cursor-pointer accent-[#ecc94b]"
                   />
                   <div className="flex justify-between text-[10px] font-mono text-slate-500">
                     <span>0 (None)</span>
@@ -275,7 +275,7 @@ export default function VomsPrepPage() {
               <button
                 onClick={handleStartTest}
                 disabled={!seatedProperly || !adequateLighting}
-                className="w-full py-3.5 px-5 rounded-xl bg-[#ecc94b] hover:bg-[#d69e2e] text-[#1a1f26] font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2.5 shadow-lg shadow-[#ecc94b]/10 disabled:opacity-50 font-mono cursor-pointer group"
+                className="w-full py-4 sm:py-3.5 px-4 sm:px-5 rounded-xl bg-[#ecc94b] hover:bg-[#d69e2e] text-[#1a1f26] font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2.5 shadow-lg shadow-[#ecc94b]/10 disabled:opacity-50 font-mono cursor-pointer group"
               >
                 <span>Proceed to Camera Calibration</span>
                 <div className="w-5 h-5 rounded-full bg-[#1a1f26] flex items-center justify-center text-[#ecc94b] group-hover:translate-x-0.5 transition-transform">

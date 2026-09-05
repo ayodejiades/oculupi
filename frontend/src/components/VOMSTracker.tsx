@@ -909,7 +909,7 @@ export function VOMSTracker({
   }
 
   return (
-    <div className="relative w-full min-h-[640px] bg-[#1a1f26] border border-slate-700 rounded-2xl overflow-hidden shadow-2xl flex flex-col justify-between p-6">
+    <div className="relative w-full min-h-[580px] sm:min-h-[640px] bg-[#1a1f26] border border-slate-700 rounded-2xl overflow-hidden shadow-2xl flex flex-col justify-between p-4 sm:p-6">
       {/* Top Clinical Telemetry Bar */}
       <div className="space-y-2.5 border-b border-slate-700 pb-4 z-20">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -1179,7 +1179,7 @@ export function VOMSTracker({
               <div className="w-3 h-3 bg-[#1a1f26] rounded-full" />
             </div>
 
-            <div className="absolute bottom-2 left-1/2 -translate-x-1/2 text-xs font-mono text-slate-400 tracking-wider">
+            <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-full text-center px-4 text-[10px] sm:text-xs font-mono text-slate-400 tracking-wider">
               TRACK THE CANARY TARGET WITH YOUR EYES • KEEP HEAD STATIONARY
             </div>
           </div>

@@ -54,7 +54,7 @@ export default function SignUpPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [agreedToPrivacy, setAgreedToPrivacy] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  const [submitState, setSubmitState] = useState<"idle" | "submitting">("idle");
 
   // Close dropdown on outside click or escape key
   useEffect(() => {
@@ -76,11 +76,9 @@ export default function SignUpPage() {
 
   const handleSignUp = (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-      router.push("/test/prep");
-    }, 500);
+    if (submitState === "submitting") return;
+    setSubmitState("submitting");
+    router.push("/test/prep");
   };
 
   return (
@@ -223,10 +221,10 @@ export default function SignUpPage() {
           {/* Signature Canary Yellow Button */}
           <button
             type="submit"
-            disabled={isLoading || !agreedToPrivacy}
+            disabled={submitState === "submitting" || !agreedToPrivacy}
             className="w-full py-3.5 sm:py-3 px-5 rounded-xl bg-[#ecc94b] hover:bg-[#d69e2e] text-[#1a1f26] font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2.5 shadow-lg shadow-[#ecc94b]/10 disabled:opacity-50 font-mono cursor-pointer group"
           >
-            <span>{isLoading ? "Preparing Calibration Rig..." : "Launch 60-Second Assessment"}</span>
+            <span>{submitState === "submitting" ? "Preparing Calibration Rig..." : "Launch 60-Second Assessment"}</span>
             <div className="w-5 h-5 rounded-full bg-[#1a1f26] flex items-center justify-center text-[#ecc94b] group-hover:translate-x-0.5 transition-transform">
               <ArrowRight className="w-3 h-3" />
             </div>

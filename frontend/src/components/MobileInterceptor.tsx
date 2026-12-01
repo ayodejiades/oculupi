@@ -7,10 +7,14 @@ interface MobileInterceptorProps {
   children: React.ReactNode;
 }
 
+type ViewportGateState =
+  | { status: "checking" }
+  | { status: "desktop" }
+  | { status: "blocked"; handoff: "idle" | "sent" };
+
 export function MobileInterceptor({ children }: MobileInterceptorProps) {
-  const [isMobile, setIsMobile] = useState<boolean | null>(null);
+  const [gateState, setGateState] = useState<ViewportGateState>({ status: "checking" });
   const [emailInput, setEmailInput] = useState("");
-  const [emailSent, setEmailSent] = useState(false);
 
   useEffect(() => {
     const checkMobile = () => {
@@ -19,7 +23,12 @@ export function MobileInterceptor({ children }: MobileInterceptorProps) {
       const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(
         navigator.userAgent
       );
-      setIsMobile(isNarrow || isMobileUA);
+      setGateState((prev) => {
+        if (isNarrow || isMobileUA) {
+          return prev.status === "blocked" ? prev : { status: "blocked", handoff: "idle" };
+        }
+        return { status: "desktop" };
+      });
     };
 
     checkMobile();
@@ -30,22 +39,24 @@ export function MobileInterceptor({ children }: MobileInterceptorProps) {
   const handleSendLink = (e: React.FormEvent) => {
     e.preventDefault();
     if (!emailInput) return;
-    
+
     // Open standard mailto link
     const subject = encodeURIComponent("Oculupi Clinical VOMS Link - Open on Desktop");
     const body = encodeURIComponent(
       `Open your clinical concussion VOMS eye-tracking test on your desktop or laptop:\n\n${window.location.href}\n\nClinical grade saccadic measurement requires desktop camera resolution and WebAssembly delegation.`
     );
     window.location.href = `mailto:${emailInput}?subject=${subject}&body=${body}`;
-    setEmailSent(true);
+    setGateState((prev) =>
+      prev.status === "blocked" ? { status: "blocked", handoff: "sent" } : prev
+    );
   };
 
   // SSR initial state: Render nothing to prevent flicker
-  if (isMobile === null) {
+  if (gateState.status === "checking") {
     return <div className="min-h-screen bg-slate-950" />;
   }
 
-  if (isMobile) {
+  if (gateState.status === "blocked") {
     return (
       <div className="min-h-screen bg-[#1a1f26] flex flex-col items-center justify-center p-4 sm:p-6 text-center text-[#e2e8f0]">
         <div className="max-w-md w-full bg-[#2d3748] border border-slate-600 rounded-2xl p-5 sm:p-8 shadow-2xl space-y-5 sm:space-y-6">
@@ -104,7 +115,7 @@ export function MobileInterceptor({ children }: MobileInterceptorProps) {
             </div>
           </form>
 
-          {emailSent && (
+          {gateState.handoff === "sent" && (
             <div className="flex items-center justify-center gap-2 text-xs text-[#48bb78] font-mono">
               <CheckCircle2 className="w-4 h-4" />
               Opening email client with direct test link!

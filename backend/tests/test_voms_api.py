@@ -209,3 +209,46 @@ async def test_unsigned_token_rejected_when_not_allowed():
             assert res.status_code == 401
     finally:
         settings.ALLOW_UNSIGNED_TOKENS = original
+
+
+def test_voms_job_state_machine_valid_and_invalid_transitions():
+    from app.models import VomsJob, JobStatus
+    from app.jobs import transition_job, InvalidJobTransitionError
+
+    # Happy path: PENDING -> PROCESSING -> COMPLETE
+    job = VomsJob(id="job_1", session_id="s1", patient_id="p1", status=JobStatus.PENDING, payload={})
+    transition_job(job, JobStatus.PROCESSING, attempts=1)
+    assert job.status == JobStatus.PROCESSING
+    assert job.attempts == 1
+
+    transition_job(job, JobStatus.COMPLETE)
+    assert job.status == JobStatus.COMPLETE
+    assert job.last_error is None
+
+    # COMPLETE is strictly terminal
+    for illegal in (JobStatus.PENDING, JobStatus.PROCESSING, JobStatus.FAILED):
+        with pytest.raises(InvalidJobTransitionError):
+            transition_job(job, illegal)
+
+    # Retry & reap path: PENDING -> PROCESSING -> PENDING -> PROCESSING -> FAILED -> PROCESSING
+    retry_job = VomsJob(id="job_2", session_id="s2", patient_id="p1", status=JobStatus.PENDING, payload={})
+    with pytest.raises(InvalidJobTransitionError):
+        transition_job(retry_job, JobStatus.COMPLETE)  # cannot skip PROCESSING
+
+    transition_job(retry_job, JobStatus.PROCESSING, attempts=1)
+    with pytest.raises(InvalidJobTransitionError):
+        transition_job(retry_job, JobStatus.PROCESSING, attempts=2)  # cannot double-claim
+
+    transition_job(retry_job, JobStatus.PENDING, error="transient error")
+    assert retry_job.status == JobStatus.PENDING
+    assert retry_job.last_error == "transient error"
+
+    transition_job(retry_job, JobStatus.PROCESSING, attempts=2)
+    transition_job(retry_job, JobStatus.FAILED, error="max retries", attempts=3)
+    assert retry_job.status == JobStatus.FAILED
+
+    with pytest.raises(InvalidJobTransitionError):
+        transition_job(retry_job, JobStatus.COMPLETE)  # FAILED cannot jump to COMPLETE
+
+    transition_job(retry_job, JobStatus.PROCESSING, attempts=3)
+    assert retry_job.status == JobStatus.PROCESSING

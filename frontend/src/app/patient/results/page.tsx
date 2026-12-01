@@ -33,23 +33,27 @@ import { fetchPatientTrajectoryWithFallback, PatientTrajectoryData, VomsSessionI
 import { getLocalPatientId, getLocalAuthToken } from "@/lib/identity";
 import { ClinicalDisclaimer } from "@/components/ClinicalDisclaimer";
 
+type ResultsState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; data: PatientTrajectoryData; isMock: boolean };
+
 export default function PatientResultsPage() {
-  const [data, setData] = useState<PatientTrajectoryData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [isMock, setIsMock] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [resultsState, setResultsState] = useState<ResultsState>({ status: "loading" });
   const [copiedLink, setCopiedLink] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
+
     async function loadData() {
-      setLoading(true);
+      setResultsState({ status: "loading" });
       const patientId = getLocalPatientId();
       try {
         const { data: trajectory, isMock: mock } = await fetchPatientTrajectoryWithFallback(
           patientId,
           getLocalAuthToken()
         );
-        
+
         // Check for optimistic latest local session
         if (typeof window !== "undefined") {
           try {
@@ -77,18 +81,23 @@ export default function PatientResultsPage() {
           } catch {}
         }
 
-        setData(trajectory);
-        setIsMock(mock);
+        if (!cancelled) {
+          setResultsState({ status: "ready", data: trajectory, isMock: mock });
+        }
       } catch (err) {
         console.error("Failed to load trajectory data:", err);
-        setLoadError(
-          err instanceof Error ? err.message : "Could not reach the Oculupi API."
-        );
-      } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setResultsState({
+            status: "error",
+            message: err instanceof Error ? err.message : "Could not reach the Oculupi API.",
+          });
+        }
       }
     }
     loadData();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleShare = () => {
@@ -99,13 +108,13 @@ export default function PatientResultsPage() {
     }
   };
 
-  if (!loading && (loadError || !data)) {
+  if (resultsState.status === "error") {
     return (
       <div className="flex-1 flex items-center justify-center min-h-[500px] bg-[#1a1f26] px-4">
         <div className="max-w-md w-full bg-[#2d3748] border border-slate-600 rounded-2xl p-6 space-y-4 text-left">
           <h2 className="text-base font-bold text-[#e2e8f0]">Recovery passport unavailable</h2>
           <p className="text-xs font-mono text-[#a0aec0] leading-relaxed">
-            {loadError ?? "No screening history was found for this device."}
+            {resultsState.message}
           </p>
           <p className="text-[11px] font-mono text-slate-400 leading-relaxed">
             If you have not run a screening on this browser yet, start one — your history is
@@ -130,7 +139,7 @@ export default function PatientResultsPage() {
     );
   }
 
-  if (loading || !data) {
+  if (resultsState.status === "loading") {
     return (
       <div className="flex-1 flex items-center justify-center min-h-[500px] bg-[#1a1f26]">
         <div className="flex flex-col items-center gap-3">
@@ -140,6 +149,8 @@ export default function PatientResultsPage() {
       </div>
     );
   }
+
+  const { data, isMock } = resultsState;
 
   const latestReport = data.latest_report;
   const latestSession = data.sessions[data.sessions.length - 1];

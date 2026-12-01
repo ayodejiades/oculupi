@@ -5,10 +5,46 @@ Worker and API both import from here; no circular dependency.
 import asyncio
 import logging
 from datetime import datetime, timedelta
+from typing import Optional
 from sqlalchemy import select
 from app.models import VomsJob, JobStatus
 
 logger = logging.getLogger("oculupi.jobs")
+
+
+class InvalidJobTransitionError(RuntimeError):
+    """Raised when a VomsJob attempts an illegal lifecycle transition."""
+
+
+ALLOWED_JOB_TRANSITIONS: dict[JobStatus, frozenset[JobStatus]] = {
+    JobStatus.PENDING: frozenset({JobStatus.PROCESSING}),
+    JobStatus.PROCESSING: frozenset({JobStatus.COMPLETE, JobStatus.PENDING, JobStatus.FAILED}),
+    JobStatus.FAILED: frozenset({JobStatus.PROCESSING}),
+    JobStatus.COMPLETE: frozenset(),
+}
+
+
+def transition_job(
+    job: VomsJob,
+    target: JobStatus,
+    *,
+    error: Optional[str] = None,
+    attempts: Optional[int] = None,
+) -> None:
+    """Validate and apply an explicit VomsJob status transition."""
+    allowed = ALLOWED_JOB_TRANSITIONS.get(job.status, frozenset())
+    if target not in allowed:
+        raise InvalidJobTransitionError(
+            f"Illegal VomsJob transition {job.status.value} -> {target.value} for job {job.id}"
+        )
+    job.status = target
+    if attempts is not None:
+        job.attempts = attempts
+    if target == JobStatus.COMPLETE:
+        job.last_error = None
+    elif error is not None:
+        job.last_error = error[:500]
+
 
 async def reap_stale_processing_jobs(db_session_factory, stale_seconds: int = 120) -> int:
     """Reset PROCESSING jobs stuck beyond timeout to PENDING for retry."""
@@ -19,8 +55,7 @@ async def reap_stale_processing_jobs(db_session_factory, stale_seconds: int = 12
         stale = res.scalars().all()
         for job in stale:
             logger.warning(f"Reaping stale PROCESSING job {job.id} (updated {job.updated_at}) → PENDING")
-            job.status = JobStatus.PENDING
-            job.last_error = f"Reaped after {stale_seconds}s timeout"
+            transition_job(job, JobStatus.PENDING, error=f"Reaped after {stale_seconds}s timeout")
         if stale:
             await db.commit()
         return len(stale)
@@ -61,8 +96,10 @@ async def execute_job_with_retry(
                 if job.status == JobStatus.COMPLETE:
                     logger.info(f"Job {job_id} already COMPLETE — skipping")
                     return
-                job.status = JobStatus.PROCESSING
-                job.attempts = attempt
+                if job.status == JobStatus.PROCESSING:
+                    logger.info(f"Job {job_id} already PROCESSING — skipping duplicate claim")
+                    return
+                transition_job(job, JobStatus.PROCESSING, attempts=attempt)
                 await db.commit()
 
                 # Fetch historical sessions
@@ -90,7 +127,7 @@ async def execute_job_with_retry(
                 rep_stmt = select(TrajectoryReport).where(TrajectoryReport.session_id == session_id)
                 rep_res = await db.execute(rep_stmt)
                 if rep_res.scalar_one_or_none():
-                    job.status = JobStatus.COMPLETE
+                    transition_job(job, JobStatus.COMPLETE)
                     await db.commit()
                     logger.info(f"Report already exists for session {session_id} — job {job_id} marked COMPLETE")
                     return
@@ -112,26 +149,24 @@ async def execute_job_with_retry(
                 db.add(report)
 
                 if job:
-                    job.status = JobStatus.COMPLETE
-                    job.last_error = None
+                    transition_job(job, JobStatus.COMPLETE)
                 await db.commit()
                 logger.info(f"Trajectory report persisted for session {session_id} (attempt {attempt})")
                 return
         except Exception as e:
             logger.warning(f"Job {job_id} attempt {attempt}/{max_attempts} failed: {e}", exc_info=True)
+            next_status = JobStatus.FAILED if attempt == max_attempts else JobStatus.PENDING
+            try:
+                async with db_session_factory() as db:
+                    job_stmt = select(VomsJob).where(VomsJob.id == job_id)
+                    job_res = await db.execute(job_stmt)
+                    job = job_res.scalar_one_or_none()
+                    if job and job.status == JobStatus.PROCESSING:
+                        transition_job(job, next_status, error=str(e), attempts=attempt)
+                        await db.commit()
+            except Exception:
+                pass
             if attempt == max_attempts:
-                try:
-                    async with db_session_factory() as db:
-                        job_stmt = select(VomsJob).where(VomsJob.id == job_id)
-                        job_res = await db.execute(job_stmt)
-                        job = job_res.scalar_one_or_none()
-                        if job:
-                            job.status = JobStatus.FAILED
-                            job.last_error = str(e)[:500]
-                            job.attempts = attempt
-                            await db.commit()
-                except Exception:
-                    pass
                 logger.error(f"Job {job_id} permanently failed after {max_attempts} attempts", exc_info=True)
                 return
             await asyncio.sleep(2 ** attempt)

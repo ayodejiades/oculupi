@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState, useCallback } from "react";
+import React, { useEffect, useReducer, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
   Camera,
@@ -23,19 +23,13 @@ import {
   getLocalPatientEmail,
   getLocalAuthToken,
 } from "@/lib/identity";
+import {
+  INITIAL_VOMS_PHASE,
+  vomsReducer,
+  type VomsEvent,
+  type VomsPhase,
+} from "@/lib/vomsMachine";
 import { ClinicalDisclaimer } from "@/components/ClinicalDisclaimer";
-
-type TestState =
-  | "INITIALIZING_WASM"
-  | "WASM_ERROR"
-  | "CAMERA_PERMISSION"
-  | "PERMISSION_DENIED"
-  | "ALIGNING_FACE"
-  | "TESTING_ACTIVE"
-  | "SYMPTOM_SURVEY"
-  | "SUBMITTING"
-  | "SUBMIT_FAILED"
-  | "TEST_COMPLETE";
 
 export function VOMSTracker({
   userClerkId,
@@ -51,36 +45,21 @@ export function VOMSTracker({
   const effectiveName = userName ?? getLocalPatientName();
   const effectiveEmail = userEmail ?? getLocalPatientEmail();
 
-  // State
-  const [testState, setTestState] = useState<TestState>("INITIALIZING_WASM");
-  const [wasmProgress, setWasmProgress] = useState(20);
-  const [wasmErrorMessage, setWasmErrorMessage] = useState<string | null>(null);
-  const [faceAlignedTime, setFaceAlignedTime] = useState(0); // 0 to 2.0s
-  const [currentTrialIndex, setCurrentTrialIndex] = useState(0);
-  const [dotPositionX, setDotPositionX] = useState(50); // 15%, 50%, 85%
-  const [liveLatency, setLiveLatency] = useState<number | null>(null);
-  const [liveGazeRatio, setLiveGazeRatio] = useState<number>(0.5);
-  const [completedTrials, setCompletedTrials] = useState<VomsTrialMetric[]>([]);
-  const [isFaceInFrame, setIsFaceInFrame] = useState(false);
-  const [headPoseWarning, setHeadPoseWarning] = useState(false);
+  // Explicit finite state machine for screening lifecycle
+  const [state, dispatchRaw] = useReducer(vomsReducer, INITIAL_VOMS_PHASE);
+  const phaseRef = useRef<VomsPhase>(INITIAL_VOMS_PHASE);
+
+  const send = useCallback((event: VomsEvent) => {
+    phaseRef.current = vomsReducer(phaseRef.current, event);
+    dispatchRaw(event);
+  }, []);
+
+  // Orthogonal hardware & view preferences (not part of the screening lifecycle)
   const [showMeshOverlay, setShowMeshOverlay] = useState(false);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
-  const [submittedSessionId, setSubmittedSessionId] = useState<string | null>(null);
   const [cameraFps, setCameraFps] = useState<{ fps: number; stdDev: number }>({ fps: 59.8, stdDev: 0.4 });
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [pollingStatusText, setPollingStatusText] = useState<string>("Analyzing ocular motor telemetry...");
-
-  // Symptom Provocation Survey State
-  const [symptoms, setSymptoms] = useState<SymptomScores>({
-    headache: 0,
-    dizziness: 0,
-    nausea: 0,
-    fogginess: 0,
-  });
-  const [currentSymptomIndex, setCurrentSymptomIndex] = useState<number>(0);
 
   // Refs for requestAnimationFrame Loop & Hardware Teardown
-  const testStateRef = useRef<TestState>("INITIALIZING_WASM");
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const faceLandmarkerRef = useRef<any>(null);
@@ -102,12 +81,6 @@ export function VOMSTracker({
   const trialsCollectedRef = useRef<VomsTrialMetric[]>([]);
 
   const TOTAL_TRIALS = 8;
-
-  // Unified State Synchronizer (Syncs both React state & loop ref)
-  const updateTestState = useCallback((nextState: TestState) => {
-    testStateRef.current = nextState;
-    setTestState(nextState);
-  }, []);
 
   // Strict Hardware Teardown (Stops camera tracks, releases WebGL/video references)
   const stopCamera = useCallback(() => {
@@ -134,7 +107,7 @@ export function VOMSTracker({
 
   // Request Camera Stream with track ended listener
   const requestCamera = useCallback(async () => {
-    updateTestState("CAMERA_PERMISSION");
+    send({ type: "REQUEST_CAMERA" });
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
@@ -158,20 +131,20 @@ export function VOMSTracker({
       if (videoTrack) {
         videoTrack.addEventListener("ended", () => {
           stopCamera();
-          updateTestState("PERMISSION_DENIED");
+          send({ type: "CAMERA_DENIED" });
         });
       }
 
-      updateTestState("ALIGNING_FACE");
+      send({ type: "CAMERA_GRANTED" });
       alignCounterRef.current = 0;
       lastTimestampRef.current = 0;
       startDetectionLoop();
     } catch (err) {
       console.error("Camera access denied or unavailable:", err);
-      updateTestState("PERMISSION_DENIED");
+      send({ type: "CAMERA_DENIED" });
       stopCamera();
     }
-  }, [stopCamera, updateTestState]);
+  }, [stopCamera, send]);
 
   // 1. Initialize MediaPipe WebAssembly
   useEffect(() => {
@@ -179,16 +152,15 @@ export function VOMSTracker({
 
     async function loadMediaPipe() {
       try {
-        updateTestState("INITIALIZING_WASM");
-        setWasmProgress(25);
+        send({ type: "WASM_PROGRESS", progress: 25 });
 
         const vision = await import("@mediapipe/tasks-vision");
-        setWasmProgress(55);
+        send({ type: "WASM_PROGRESS", progress: 55 });
 
         const filesetResolver = await vision.FilesetResolver.forVisionTasks(
           "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm"
         );
-        setWasmProgress(80);
+        send({ type: "WASM_PROGRESS", progress: 80 });
 
         const landmarker = await vision.FaceLandmarker.createFromOptions(filesetResolver, {
           baseOptions: {
@@ -203,7 +175,7 @@ export function VOMSTracker({
 
         if (isMountedRef.current) {
           faceLandmarkerRef.current = landmarker;
-          setWasmProgress(100);
+          send({ type: "WASM_PROGRESS", progress: 100 });
           setTimeout(() => {
             if (isMountedRef.current) requestCamera();
           }, 200);
@@ -211,21 +183,28 @@ export function VOMSTracker({
       } catch (err: any) {
         console.error("MediaPipe WASM initialization failure:", err);
         if (isMountedRef.current) {
-          setWasmErrorMessage(
-            err?.message || "Failed to load MediaPipe WebAssembly. Ensure WebGL2 and hardware acceleration are enabled."
-          );
-          updateTestState("WASM_ERROR");
+          send({
+            type: "WASM_FAILED",
+            errorMessage:
+              err?.message || "Failed to load MediaPipe WebAssembly. Ensure WebGL2 and hardware acceleration are enabled.",
+          });
         }
       }
     }
 
     loadMediaPipe();
 
-    // Visibility change listener: abort active testing if user switches tabs
+    // Visibility change listener: abort active testing on tab hide and re-acquire cleanly on return
     const handleVisibilityChange = () => {
-      if (document.hidden && testStateRef.current === "TESTING_ACTIVE") {
+      if (document.hidden && phaseRef.current.phase === "TESTING_ACTIVE") {
         stopCamera();
-        updateTestState("ALIGNING_FACE");
+        send({ type: "TAB_HIDDEN" });
+      } else if (
+        !document.hidden &&
+        phaseRef.current.phase === "CAMERA_PERMISSION" &&
+        phaseRef.current.resumeOnVisible
+      ) {
+        requestCamera();
       }
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -241,7 +220,7 @@ export function VOMSTracker({
         faceLandmarkerRef.current = null;
       }
     };
-  }, [requestCamera, stopCamera, updateTestState]);
+  }, [requestCamera, stopCamera, send]);
 
   // Safari & WebKit video stream binder
   useEffect(() => {
@@ -252,7 +231,7 @@ export function VOMSTracker({
       }
       video.play().catch((err) => console.warn("Video autoPlay note:", err));
     }
-  }, [cameraStream, testState]);
+  }, [cameraStream, state.phase]);
 
   const handleQuit = () => {
     stopCamera();
@@ -295,7 +274,7 @@ export function VOMSTracker({
         }
       }
 
-      const currentState = testStateRef.current;
+      const currentState = phaseRef.current.phase;
 
       if (videoRef.current && videoRef.current.readyState >= 2) {
         const video = videoRef.current;
@@ -375,27 +354,40 @@ export function VOMSTracker({
             }
           }
 
-          setIsFaceInFrame(faceDetected);
-          setHeadPoseWarning(!headPoseValid && faceDetected);
-          setLiveGazeRatio(relativeGazeRatio);
-
           // Alignment Gatekeeper: 2.0s continuous hold check + Baseline calibration
           if (currentState === "ALIGNING_FACE") {
             if (faceDetected && headPoseValid) {
               alignCounterRef.current += delta / 1000;
               const progressSec = Math.min(2.0, alignCounterRef.current);
-              setFaceAlignedTime(progressSec);
               baselineGazeRatioRef.current = relativeGazeRatio;
 
               if (progressSec >= 2.0) {
-                updateTestState("TESTING_ACTIVE");
+                send({ type: "ALIGNMENT_LOCKED" });
                 alignCounterRef.current = 0;
                 startSaccadicSequence();
+              } else {
+                send({
+                  type: "ALIGNMENT_TICK",
+                  alignedSec: progressSec,
+                  isFaceInFrame: true,
+                  headPoseWarning: false,
+                });
               }
             } else {
               alignCounterRef.current = Math.max(0, alignCounterRef.current - delta / 500);
-              setFaceAlignedTime(alignCounterRef.current);
+              send({
+                type: "ALIGNMENT_TICK",
+                alignedSec: alignCounterRef.current,
+                isFaceInFrame: faceDetected,
+                headPoseWarning: !headPoseValid && faceDetected,
+              });
             }
+          } else if (currentState === "TESTING_ACTIVE") {
+            send({
+              type: "FRAME_OBSERVED",
+              isFaceInFrame: faceDetected,
+              headPoseWarning: !headPoseValid && faceDetected,
+            });
           }
 
           // Live Saccadic Latency Detection (True Gaze Threshold Crossing & Physiological Floor)
@@ -433,7 +425,6 @@ export function VOMSTracker({
               } else {
                 isValid = true;
                 finalLatency = Math.round(elapsedMs);
-                setLiveLatency(finalLatency);
               }
 
               const trialMetric: VomsTrialMetric = {
@@ -448,7 +439,7 @@ export function VOMSTracker({
               };
 
               trialsCollectedRef.current.push(trialMetric);
-              setCompletedTrials([...trialsCollectedRef.current]);
+              send({ type: "TRIAL_RECORDED", trial: trialMetric });
             }
           }
         }
@@ -463,8 +454,6 @@ export function VOMSTracker({
   // 4. Saccadic Stimulus Sequence Engine (Randomized Positions + Jitter ISI 1200-1800ms)
   const startSaccadicSequence = () => {
     trialsCollectedRef.current = [];
-    setCompletedTrials([]);
-    setCurrentTrialIndex(0);
 
     // Randomize horizontal positions with central fixation resets
     const basePositions = [15, 85, 15, 85, 50, 15, 85, 50];
@@ -476,17 +465,16 @@ export function VOMSTracker({
 
       if (trialIdx >= TOTAL_TRIALS) {
         stopCamera();
-        updateTestState("SYMPTOM_SURVEY");
+        send({ type: "TRIALS_FINISHED" });
         return;
       }
 
       const nextX = positions[trialIdx];
-      setDotPositionX(nextX);
       trialTargetXRef.current = nextX;
       stimulusTimestampRef.current = performance.now();
       trialActiveRef.current = true;
-      setCurrentTrialIndex(trialIdx + 1);
       trialIdx++;
+      send({ type: "TRIAL_STARTED", trialIndex: trialIdx, dotPositionX: nextX });
 
       // Jittered inter-stimulus interval (1200ms - 1800ms) to prevent anticipatory saccades
       const jitterInterval = Math.floor(Math.random() * (1800 - 1200 + 1)) + 1200;
@@ -498,51 +486,56 @@ export function VOMSTracker({
 
   // 5. Standardized VOMS Symptom Provocation Keyboard Listener
   useEffect(() => {
-    if (testState !== "SYMPTOM_SURVEY") return;
+    if (state.phase !== "SYMPTOM_SURVEY") return;
 
     const symptomKeys: (keyof SymptomScores)[] = ["headache", "dizziness", "nausea", "fogginess"];
-    const currentKey = symptomKeys[currentSymptomIndex];
+    const currentKey = symptomKeys[state.symptomIndex];
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (/^[0-9]$/.test(e.key)) {
         const val = parseInt(e.key, 10);
-        setSymptoms((prev) => ({ ...prev, [currentKey]: val }));
+        send({ type: "SYMPTOM_SET", key: currentKey, value: val });
       } else if (e.key === "Enter" || e.key === " " || e.key === "ArrowRight") {
         e.preventDefault();
-        if (currentSymptomIndex < 3) {
-          setCurrentSymptomIndex((prev) => prev + 1);
+        if (state.symptomIndex < 3) {
+          send({ type: "SYMPTOM_STEP", direction: "next" });
         } else {
           finishSubmission();
         }
-      } else if (e.key === "ArrowLeft" && currentSymptomIndex > 0) {
-        setCurrentSymptomIndex((prev) => prev - 1);
+      } else if (e.key === "ArrowLeft" && state.symptomIndex > 0) {
+        send({ type: "SYMPTOM_STEP", direction: "prev" });
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [testState, currentSymptomIndex, symptoms]);
+  }, [state, send]);
 
   // 6. Submit Session Telemetry & Active Job Polling
   const finishSubmission = async () => {
-    updateTestState("SUBMITTING");
-    setSubmitError(null);
-    setPollingStatusText("Submitting raw ocular motor telemetry...");
+    const current = phaseRef.current;
+    if (current.phase !== "SYMPTOM_SURVEY" && current.phase !== "SUBMIT_FAILED") {
+      return;
+    }
 
-    const trials = trialsCollectedRef.current;
+    const trials = current.trials;
+    const symptomsSnapshot = current.symptoms;
     const validTrials = trials.filter((t) => t.valid && t.latency_ms !== null);
     const validLatencies = validTrials.map((t) => t.latency_ms as number);
 
     // No measurement, no submission. Oculupi never substitutes a plausible number
     // for a missing one — an unmeasured session is reported as unmeasured.
     if (validLatencies.length === 0) {
-      setSubmitError(
-        "No valid saccades were captured, so nothing was submitted. Re-run the screening in even, " +
-          "indirect lighting, keep your head still, and remove glasses if glare is interfering."
-      );
-      updateTestState("SUBMIT_FAILED");
+      send({
+        type: "SUBMIT_FAILED",
+        errorMessage:
+          "No valid saccades were captured, so nothing was submitted. Re-run the screening in even, " +
+          "indirect lighting, keep your head still, and remove glasses if glare is interfering.",
+      });
       return;
     }
+
+    send({ type: "SUBMIT_START", statusText: "Submitting raw ocular motor telemetry..." });
 
     const avgLatency = validLatencies.reduce((a, b) => a + b, 0) / validLatencies.length;
     const minLatency = Math.min(...validLatencies);
@@ -585,7 +578,7 @@ export function VOMSTracker({
       tested_at: new Date().toISOString(),
       trials,
       aggregate,
-      symptom_scores: symptoms,
+      symptom_scores: symptomsSnapshot,
       baseline_symptoms,
     };
 
@@ -595,10 +588,9 @@ export function VOMSTracker({
 
     try {
       const response = await submitVomsTest(sessionData, getLocalAuthToken());
-      setSubmittedSessionId(response.session_id);
 
       if (response.job_id) {
-        setPollingStatusText("Synthesizing multi-agent trajectory report...");
+        send({ type: "SUBMIT_STATUS", statusText: "Synthesizing multi-agent trajectory report..." });
         let attempts = 0;
         const maxAttempts = 30; // 30 * 1.5s = 45s timeout
         let completed = false;
@@ -620,45 +612,22 @@ export function VOMSTracker({
         }
       }
 
-      updateTestState("TEST_COMPLETE");
+      send({ type: "SUBMIT_SUCCEEDED", sessionId: response.session_id });
     } catch (e: any) {
       console.error("Submission failed:", e);
-      setSubmitError(e.message || "Failed to submit telemetry to backend server.");
-      updateTestState("SUBMIT_FAILED");
+      send({
+        type: "SUBMIT_FAILED",
+        errorMessage: e.message || "Failed to submit telemetry to backend server.",
+      });
     }
   };
 
   const restartTest = () => {
     stopCamera();
-    setCompletedTrials([]);
     trialsCollectedRef.current = [];
-    setCurrentTrialIndex(0);
-    setLiveLatency(null);
-    setSymptoms({ headache: 0, dizziness: 0, nausea: 0, fogginess: 0 });
-    setCurrentSymptomIndex(0);
+    send({ type: "RESTART" });
     requestCamera();
   };
-
-  const trials = completedTrials;
-  const validTrials = trials.filter((t) => t.valid && t.latency_ms !== null);
-  // 0 is unreachable in the completed-test view: finishSubmission returns early
-  // when no trial produced a latency. It exists only so the type stays numeric.
-  const avgLatency =
-    validTrials.length > 0
-      ? Math.round(validTrials.reduce((acc, t) => acc + (t.latency_ms as number), 0) / validTrials.length)
-      : 0;
-
-  const isLowQuality =
-    trials.length > 0 && (validTrials.length / trials.length < 0.75 || validTrials.length < 5);
-  const clinicalStatus = avgLatency === 0
-    ? "INCONCLUSIVE"
-    : isLowQuality
-    ? "INCONCLUSIVE"
-    : avgLatency <= 230
-    ? "NORMAL"
-    : avgLatency <= 280
-    ? "ELEVATED"
-    : "SEVERE";
 
   const symptomList: { key: keyof SymptomScores; label: string; desc: string }[] = [
     { key: "headache", label: "Headache Severity", desc: "Throbbing, pressure, or temple tension provoked by eye movement" },
@@ -668,7 +637,24 @@ export function VOMSTracker({
   ];
 
   // Dedicated Clinical Results View
-  if (testState === "TEST_COMPLETE") {
+  if (state.phase === "TEST_COMPLETE") {
+    const { trials, symptoms } = state;
+    const validTrials = trials.filter((t) => t.valid && t.latency_ms !== null);
+    const avgLatency =
+      validTrials.length > 0
+        ? Math.round(validTrials.reduce((acc, t) => acc + (t.latency_ms as number), 0) / validTrials.length)
+        : 0;
+    const isLowQuality =
+      trials.length > 0 && (validTrials.length / trials.length < 0.75 || validTrials.length < 5);
+    const clinicalStatus = avgLatency === 0
+      ? "INCONCLUSIVE"
+      : isLowQuality
+      ? "INCONCLUSIVE"
+      : avgLatency <= 230
+      ? "NORMAL"
+      : avgLatency <= 280
+      ? "ELEVATED"
+      : "SEVERE";
     const symptomSum = symptoms.headache + symptoms.dizziness + symptoms.nausea + symptoms.fogginess;
     const isNormal = clinicalStatus === "NORMAL";
     const isElevated = clinicalStatus === "ELEVATED";
@@ -877,7 +863,7 @@ export function VOMSTracker({
   }
 
   // Submission Failed State with Retry Action
-  if (testState === "SUBMIT_FAILED") {
+  if (state.phase === "SUBMIT_FAILED") {
     return (
       <div className="w-full max-w-lg mx-auto bg-[#2d3748] border border-rose-500/60 rounded-2xl p-6 sm:p-8 text-center space-y-5 shadow-2xl z-20">
         <div className="w-12 h-12 bg-rose-500/10 border border-rose-500/30 rounded-xl flex items-center justify-center mx-auto text-rose-400">
@@ -886,7 +872,7 @@ export function VOMSTracker({
         <div className="space-y-1.5">
           <h3 className="text-base font-bold text-white">Backend Synthesis Unreachable</h3>
           <p className="text-xs text-slate-300 leading-relaxed font-mono">
-            {submitError || "Failed to reach backend analysis orchestrator. Your screening telemetry is saved locally in browser storage."}
+            {state.errorMessage || "Failed to reach backend analysis orchestrator. Your screening telemetry is saved locally in browser storage."}
           </p>
         </div>
         <div className="flex flex-col sm:flex-row gap-3 pt-2">
@@ -907,6 +893,17 @@ export function VOMSTracker({
       </div>
     );
   }
+
+  const currentTrialIndex = state.phase === "TESTING_ACTIVE" ? state.trialIndex : 0;
+  const liveLatency = state.phase === "TESTING_ACTIVE" ? state.liveLatency : null;
+  const headPoseWarning =
+    state.phase === "ALIGNING_FACE" || state.phase === "TESTING_ACTIVE"
+      ? state.headPoseWarning
+      : false;
+  const isFaceInFrame =
+    state.phase === "ALIGNING_FACE" || state.phase === "TESTING_ACTIVE"
+      ? state.isFaceInFrame
+      : false;
 
   return (
     <div className="relative w-full min-h-[580px] sm:min-h-[640px] bg-[#1a1f26] border border-slate-700 rounded-2xl overflow-hidden shadow-2xl flex flex-col justify-between p-4 sm:p-6">
@@ -982,7 +979,7 @@ export function VOMSTracker({
         <canvas
           ref={canvasRef}
           className={`absolute z-30 pointer-events-none ${
-            showMeshOverlay && (testState === "ALIGNING_FACE" || testState === "TESTING_ACTIVE")
+            showMeshOverlay && (state.phase === "ALIGNING_FACE" || state.phase === "TESTING_ACTIVE")
               ? "block w-full h-full object-cover"
               : "hidden"
           }`}
@@ -991,15 +988,15 @@ export function VOMSTracker({
         {/* Persistent Video Node */}
         <div
           className={`transition-all duration-300 ${
-            testState === "ALIGNING_FACE"
+            state.phase === "ALIGNING_FACE"
               ? "relative w-64 h-80 rounded-[50%] overflow-hidden border-2 border-dashed bg-black z-20 flex items-center justify-center"
-              : testState === "TESTING_ACTIVE"
+              : state.phase === "TESTING_ACTIVE"
               ? "absolute bottom-2 right-2 w-32 h-24 rounded-lg overflow-hidden border border-slate-700 bg-black z-20"
               : "absolute w-1 h-1 opacity-0 pointer-events-none"
           }`}
           style={{
-            borderColor: testState === "ALIGNING_FACE" ? (isFaceInFrame ? "#10b981" : "#52525b") : undefined,
-            boxShadow: testState === "ALIGNING_FACE" && isFaceInFrame ? "0 0 24px rgba(16, 185, 129, 0.25)" : undefined,
+            borderColor: state.phase === "ALIGNING_FACE" ? (isFaceInFrame ? "#10b981" : "#52525b") : undefined,
+            boxShadow: state.phase === "ALIGNING_FACE" && isFaceInFrame ? "0 0 24px rgba(16, 185, 129, 0.25)" : undefined,
           }}
         >
           <video
@@ -1010,7 +1007,7 @@ export function VOMSTracker({
             className="w-full h-full object-cover transform -scale-x-100"
           />
 
-          {testState === "ALIGNING_FACE" && (
+          {state.phase === "ALIGNING_FACE" && (
             <>
               <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-between p-6">
                 <div className="w-full flex justify-between text-zinc-500 font-mono text-[10px]">
@@ -1022,15 +1019,15 @@ export function VOMSTracker({
                   <div className="text-[11px] font-mono font-medium flex items-center justify-center gap-1.5">
                     <span
                       className={`w-1.5 h-1.5 rounded-full ${
-                        isFaceInFrame ? "bg-emerald-400 animate-ping" : "bg-zinc-500"
+                        state.isFaceInFrame ? "bg-emerald-400 animate-ping" : "bg-zinc-500"
                       }`}
                     />
-                    <span className={isFaceInFrame ? "text-emerald-400" : "text-zinc-300"}>
-                      {isFaceInFrame ? "Alignment Locked" : "Position Face in Oval"}
+                    <span className={state.isFaceInFrame ? "text-emerald-400" : "text-zinc-300"}>
+                      {state.isFaceInFrame ? "Alignment Locked" : "Position Face in Oval"}
                     </span>
                   </div>
                   <div className="text-[10px] text-slate-400 font-mono">
-                    {isFaceInFrame ? `Hold steady: ${faceAlignedTime.toFixed(1)}s / 2.0s` : "Center head in guide"}
+                    {state.isFaceInFrame ? `Hold steady: ${state.alignedSec.toFixed(1)}s / 2.0s` : "Center head in guide"}
                   </div>
                 </div>
 
@@ -1042,12 +1039,12 @@ export function VOMSTracker({
 
               <div
                 className="absolute bottom-0 left-0 right-0 bg-emerald-500/25 pointer-events-none transition-all duration-100 ease-linear"
-                style={{ height: `${(faceAlignedTime / 2.0) * 100}%` }}
+                style={{ height: `${(state.alignedSec / 2.0) * 100}%` }}
               />
             </>
           )}
 
-          {testState === "TESTING_ACTIVE" && (
+          {state.phase === "TESTING_ACTIVE" && (
             <div className="absolute bottom-1 left-1.5 text-[9px] font-mono px-1 rounded bg-[#1a1f26]/90 text-emerald-400 border border-slate-700">
               Edge WASM
             </div>
@@ -1055,7 +1052,7 @@ export function VOMSTracker({
         </div>
 
         {/* 1. WASM Loading Screen */}
-        {testState === "INITIALIZING_WASM" && (
+        {state.phase === "INITIALIZING_WASM" && (
           <div className="max-w-md w-full text-center space-y-5 p-6 z-20">
             <div className="w-12 h-12 bg-[#2d3748] border border-slate-600 rounded-xl flex items-center justify-center mx-auto text-[#ecc94b] animate-spin">
               <Activity className="w-6 h-6" />
@@ -1069,17 +1066,17 @@ export function VOMSTracker({
             <div className="w-full bg-[#2d3748] rounded-full h-1.5 overflow-hidden border border-slate-700">
               <div
                 className="bg-[#ecc94b] h-full transition-all duration-300 ease-out"
-                style={{ width: `${wasmProgress}%` }}
+                style={{ width: `${state.progress}%` }}
               />
             </div>
             <div className="text-[11px] font-mono text-slate-400">
-              {wasmProgress}% Completed
+              {state.progress}% Completed
             </div>
           </div>
         )}
 
         {/* 2. Fail-Loud WASM Error Screen */}
-        {testState === "WASM_ERROR" && (
+        {state.phase === "WASM_ERROR" && (
           <div className="max-w-lg w-full bg-[#2d3748] border border-rose-500/50 rounded-2xl p-6 text-center space-y-5 z-20 shadow-2xl">
             <div className="w-12 h-12 bg-rose-500/10 border border-rose-500/30 rounded-xl flex items-center justify-center mx-auto text-rose-400">
               <AlertTriangle className="w-6 h-6" />
@@ -1087,7 +1084,7 @@ export function VOMSTracker({
             <div className="space-y-1.5">
               <h3 className="text-base font-bold text-white">Edge ML WebAssembly Error</h3>
               <p className="text-xs text-slate-300 leading-relaxed">
-                {wasmErrorMessage || "WebAssembly hardware acceleration is unavailable in your browser environment."}
+                {state.errorMessage || "WebAssembly hardware acceleration is unavailable in your browser environment."}
               </p>
             </div>
             <div className="bg-[#1a1f26] border border-slate-600 rounded-xl p-4 text-left text-xs font-mono space-y-2">
@@ -1102,7 +1099,7 @@ export function VOMSTracker({
         )}
 
         {/* 3. Camera Requesting */}
-        {testState === "CAMERA_PERMISSION" && (
+        {state.phase === "CAMERA_PERMISSION" && (
           <div className="max-w-md w-full text-center space-y-4 p-6 z-20">
             <div className="w-12 h-12 bg-[#2d3748] border border-slate-600 rounded-xl flex items-center justify-center mx-auto text-[#ecc94b]">
               <Camera className="w-6 h-6 animate-pulse" />
@@ -1115,7 +1112,7 @@ export function VOMSTracker({
         )}
 
         {/* 4. Camera Permission Denied Recovery */}
-        {testState === "PERMISSION_DENIED" && (
+        {state.phase === "PERMISSION_DENIED" && (
           <div className="max-w-lg w-full bg-[#2d3748] border border-rose-500/30 rounded-2xl p-6 text-center space-y-5 z-20">
             <div className="w-10 h-10 bg-rose-500/10 border border-rose-500/30 rounded-lg flex items-center justify-center mx-auto text-rose-400">
               <AlertTriangle className="w-5 h-5" />
@@ -1149,23 +1146,23 @@ export function VOMSTracker({
         )}
 
         {/* 5. Alignment Countdown Controls */}
-        {testState === "ALIGNING_FACE" && (
+        {state.phase === "ALIGNING_FACE" && (
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center space-y-2 z-20 max-w-xs w-full">
             <div className="w-full bg-[#2d3748] rounded-full h-2 overflow-hidden border border-slate-700">
               <div
                 className="bg-emerald-400 h-full transition-all duration-100 ease-linear shadow-[0_0_10px_rgba(52,211,153,0.5)]"
-                style={{ width: `${(faceAlignedTime / 2.0) * 100}%` }}
+                style={{ width: `${(state.alignedSec / 2.0) * 100}%` }}
               />
             </div>
             <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 w-full px-1">
               <span>GATEKEEPER LOCK</span>
-              <span className="text-emerald-400 font-semibold">{faceAlignedTime.toFixed(1)}s / 2.0s</span>
+              <span className="text-emerald-400 font-semibold">{state.alignedSec.toFixed(1)}s / 2.0s</span>
             </div>
           </div>
         )}
 
         {/* 6. Active Stimulus Testing Area (Canary Yellow Dot #ECC94B) */}
-        {testState === "TESTING_ACTIVE" && (
+        {state.phase === "TESTING_ACTIVE" && (
           <div className="relative w-full h-full flex items-center min-h-[400px]">
             <div className="absolute inset-x-8 top-1/2 -translate-y-1/2 h-[1px] bg-slate-700/50" />
             <div className="absolute left-[15%] top-1/4 bottom-1/4 w-[1px] bg-slate-700/40" />
@@ -1174,7 +1171,7 @@ export function VOMSTracker({
 
             <div
               className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-[#ecc94b] shadow-[0_0_16px_rgba(236,201,75,0.35)] transition-all duration-100 ease-out flex items-center justify-center z-20"
-              style={{ left: `${dotPositionX}%` }}
+              style={{ left: `${state.dotPositionX}%` }}
             >
               <div className="w-3 h-3 bg-[#1a1f26] rounded-full" />
             </div>
@@ -1186,17 +1183,17 @@ export function VOMSTracker({
         )}
 
         {/* 7. Standardized VOMS Post-Test Symptom Provocation Survey */}
-        {testState === "SYMPTOM_SURVEY" && (
+        {state.phase === "SYMPTOM_SURVEY" && (
           <div className="max-w-lg w-full bg-[#2d3748] border border-slate-600 rounded-2xl p-6 sm:p-8 space-y-6 z-20 shadow-2xl">
             <div className="space-y-1 border-b border-slate-600 pb-4">
               <div className="text-xs font-mono text-[#ecc94b] font-bold uppercase">
                 Step 2/2 • Standardized Symptom Provocation
               </div>
               <h3 className="text-lg font-bold text-[#e2e8f0] tracking-tight">
-                {symptomList[currentSymptomIndex].label}
+                {symptomList[state.symptomIndex].label}
               </h3>
               <p className="text-xs text-[#a0aec0] leading-relaxed">
-                {symptomList[currentSymptomIndex].desc}
+                {symptomList[state.symptomIndex].desc}
               </p>
             </div>
 
@@ -1206,7 +1203,7 @@ export function VOMSTracker({
                 <span className="text-slate-400">0 = None</span>
                 <div className="text-center font-mono">
                   <span className="text-[#a0aec0]">Selected: </span>
-                  <strong className="text-[#ecc94b] text-base font-bold">{symptoms[symptomList[currentSymptomIndex].key]}</strong>
+                  <strong className="text-[#ecc94b] text-base font-bold">{state.symptoms[symptomList[state.symptomIndex].key]}</strong>
                   <span className="text-slate-400"> / 10</span>
                 </div>
                 <span className="text-slate-400">10 = Severe</span>
@@ -1214,8 +1211,8 @@ export function VOMSTracker({
 
               <div className="grid grid-cols-6 sm:grid-cols-11 gap-1.5" role="radiogroup" aria-label="Symptom severity rating 0 to 10">
                 {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => {
-                  const currentKey = symptomList[currentSymptomIndex].key;
-                  const isSelected = symptoms[currentKey] === num;
+                  const currentKey = symptomList[state.symptomIndex].key;
+                  const isSelected = state.symptoms[currentKey] === num;
                   return (
                     <button
                       key={num}
@@ -1223,7 +1220,7 @@ export function VOMSTracker({
                       role="radio"
                       aria-checked={isSelected}
                       onClick={() => {
-                        setSymptoms((prev) => ({ ...prev, [currentKey]: num }));
+                        send({ type: "SYMPTOM_SET", key: currentKey, value: num });
                       }}
                       className={`h-12 rounded-xl border text-sm font-mono font-bold transition-all cursor-pointer ${
                         isSelected
@@ -1246,21 +1243,21 @@ export function VOMSTracker({
             <div className="flex items-center justify-between gap-3 pt-2">
               <button
                 type="button"
-                disabled={currentSymptomIndex === 0}
-                onClick={() => setCurrentSymptomIndex((idx) => idx - 1)}
+                disabled={state.symptomIndex === 0}
+                onClick={() => send({ type: "SYMPTOM_STEP", direction: "prev" })}
                 className="px-4 py-2.5 rounded-xl bg-[#1a1f26] border border-slate-600 text-slate-300 font-mono text-xs disabled:opacity-30 cursor-pointer"
               >
                 &larr; Previous
               </button>
 
               <div className="text-xs font-mono text-slate-400">
-                {currentSymptomIndex + 1} of 4
+                {state.symptomIndex + 1} of 4
               </div>
 
-              {currentSymptomIndex < 3 ? (
+              {state.symptomIndex < 3 ? (
                 <button
                   type="button"
-                  onClick={() => setCurrentSymptomIndex((idx) => idx + 1)}
+                  onClick={() => send({ type: "SYMPTOM_STEP", direction: "next" })}
                   className="px-5 py-2.5 rounded-xl bg-[#ecc94b] text-[#1a1f26] font-bold font-mono text-xs hover:bg-[#d69e2e] transition-colors cursor-pointer"
                 >
                   Next Symptom &rarr;
@@ -1279,14 +1276,14 @@ export function VOMSTracker({
         )}
 
         {/* 8. Submitting State */}
-        {testState === "SUBMITTING" && (
+        {state.phase === "SUBMITTING" && (
           <div className="max-w-md w-full text-center space-y-4 p-6 z-20">
             <div className="w-12 h-12 bg-[#2d3748] border border-slate-600 rounded-xl flex items-center justify-center mx-auto text-[#ecc94b] animate-spin">
               <Activity className="w-6 h-6" />
             </div>
             <h3 className="text-base font-bold text-white">Synthesizing Clinical Trajectory</h3>
             <p className="text-xs text-slate-400 font-mono">
-              {pollingStatusText}
+              {state.statusText}
             </p>
           </div>
         )}

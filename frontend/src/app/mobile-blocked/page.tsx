@@ -6,7 +6,7 @@ import { Monitor, Mail, CheckCircle2, ShieldAlert, ArrowLeft } from "lucide-reac
 
 export default function MobileBlockedPage() {
   const [emailInput, setEmailInput] = useState("");
-  const [emailSent, setEmailSent] = useState(false);
+  const [handoff, setHandoff] = useState<"idle" | "sent">("idle");
 
   const handleSendLink = (e: React.FormEvent) => {
     e.preventDefault();
@@ -16,7 +16,7 @@ export default function MobileBlockedPage() {
       `Open your clinical concussion VOMS eye-tracking test on your desktop or laptop:\n\n${typeof window !== "undefined" ? window.location.origin + "/test" : "https://oculupi.health/test"}\n\nClinical grade saccadic measurement requires desktop camera resolution and WebAssembly delegation.`
     );
     window.location.href = `mailto:${emailInput}?subject=${subject}&body=${body}`;
-    setEmailSent(true);
+    setHandoff("sent");
   };
 
   return (
@@ -75,7 +75,7 @@ export default function MobileBlockedPage() {
               Send Link
             </button>
           </div>
-          {emailSent && (
+          {handoff === "sent" && (
             <p className="text-[11px] font-mono text-[#48bb78] flex items-center gap-1 justify-center">
               <CheckCircle2 className="w-3 h-3" /> Mail client launched with desktop link!
             </p>

@@ -7,48 +7,95 @@ import { getLocalPatientId, getLocalAuthToken } from "@/lib/identity";
 import { fetchPatientTrajectoryWithFallback } from "@/lib/api";
 import { MedicalLogo } from "@/components/MedicalLogo";
 
+type SignatureState =
+  | { status: "signed"; checksum: string }
+  | { status: "unsigned" };
+
+type ExportState =
+  | { status: "loading" }
+  | { status: "empty"; patientId: string; message: string }
+  | { status: "error"; patientId: string; message: string }
+  | {
+      status: "ready";
+      patientId: string;
+      sessionRef: string;
+      testedDate: string;
+      avgLatency: number;
+      signature: SignatureState;
+    };
+
 export default function PatientExportPage() {
-  const [checksum, setChecksum] = useState<string | null>(null);
-  const [sessionRef, setSessionRef] = useState<string | null>(null);
-  // Initialised to a placeholder, not to getLocalPatientId(): localStorage is
-  // unavailable during server rendering, so reading it here would produce a
-  // hydration mismatch. The real id is set in the effect below.
-  const [patientId, setPatientId] = useState<string>("—");
-  const [testedDate, setTestedDate] = useState<string>("—");
-  const [avgLatency, setAvgLatency] = useState<number | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  // Initialised to loading (no localStorage read during SSR to avoid hydration mismatch).
+  const [exportState, setExportState] = useState<ExportState>({ status: "loading" });
 
   useEffect(() => {
+    let cancelled = false;
+
     async function loadReport() {
       const pid = getLocalPatientId();
-      setPatientId(pid);
       try {
         const { data: trajectory } = await fetchPatientTrajectoryWithFallback(pid, getLocalAuthToken());
         const report = trajectory.latest_report;
         const latest = trajectory.sessions[trajectory.sessions.length - 1];
 
-        if (latest) {
-          setAvgLatency(latest.avg_latency_ms);
-          setTestedDate(
-            new Date(latest.tested_at).toLocaleDateString("en-US", {
-              month: "long",
-              day: "numeric",
-              year: "numeric",
-            })
-          );
-          setSessionRef(latest.id.slice(0, 8).toUpperCase());
+        if (cancelled) return;
+
+        if (!latest) {
+          setExportState({
+            status: "empty",
+            patientId: pid,
+            message: "No completed screening found for this device yet.",
+          });
+          return;
         }
+
         // The integrity hash is produced by the server with a secret this browser
         // does not hold. If it is absent, the report is simply not signed yet.
-        setChecksum(report?.integrity_hash ?? null);
-        if (!latest) setLoadError("No completed screening found for this device yet.");
+        const signature: SignatureState = report?.integrity_hash
+          ? { status: "signed", checksum: report.integrity_hash }
+          : { status: "unsigned" };
+
+        setExportState({
+          status: "ready",
+          patientId: pid,
+          sessionRef: latest.id.slice(0, 8).toUpperCase(),
+          testedDate: new Date(latest.tested_at).toLocaleDateString("en-US", {
+            month: "long",
+            day: "numeric",
+            year: "numeric",
+          }),
+          avgLatency: latest.avg_latency_ms,
+          signature,
+        });
       } catch (err) {
         console.error("Export load failed:", err);
-        setLoadError("Could not reach the Oculupi API. This summary is incomplete.");
+        if (!cancelled) {
+          setExportState({
+            status: "error",
+            patientId: pid,
+            message: "Could not reach the Oculupi API. This summary is incomplete.",
+          });
+        }
       }
     }
     loadReport();
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  const patientId = exportState.status === "loading" ? "—" : exportState.patientId;
+  const sessionRef = exportState.status === "ready" ? exportState.sessionRef : null;
+  const testedDate = exportState.status === "ready" ? exportState.testedDate : "—";
+  const avgLatency = exportState.status === "ready" ? exportState.avgLatency : null;
+  const checksum =
+    exportState.status === "ready" && exportState.signature.status === "signed"
+      ? exportState.signature.checksum
+      : null;
+  const loadError =
+    exportState.status === "empty" || exportState.status === "error"
+      ? exportState.message
+      : null;
 
   const handlePrint = () => {
     window.print();

@@ -10,11 +10,12 @@ export default function SignInPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const [submitState, setSubmitState] = useState<"idle" | "submitting">("idle");
 
   const handleSignIn = (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
+    if (submitState === "submitting") return;
+    setSubmitState("submitting");
     // Accounts are not implemented. The hosted demo is anonymous and
     // device-scoped: see lib/identity.ts. This form exists only as a
     // placeholder for the Clerk integration described in the README.
@@ -85,10 +86,10 @@ export default function SignInPage() {
 
           <button
             type="submit"
-            disabled={isLoading}
+            disabled={submitState === "submitting"}
             className="w-full py-3.5 sm:py-3 px-5 rounded-xl bg-[#ecc94b] hover:bg-[#d69e2e] text-[#1a1f26] font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2.5 shadow-lg shadow-[#ecc94b]/10 disabled:opacity-50 font-mono cursor-pointer group"
           >
-            <span>{isLoading ? "Authenticating Session..." : "Sign In to Recovery Passport"}</span>
+            <span>{submitState === "submitting" ? "Authenticating Session..." : "Sign In to Recovery Passport"}</span>
             <div className="w-5 h-5 rounded-full bg-[#1a1f26] flex items-center justify-center text-[#ecc94b] group-hover:translate-x-0.5 transition-transform">
               <ArrowRight className="w-3 h-3" />
             </div>
